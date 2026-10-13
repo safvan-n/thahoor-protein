@@ -27,8 +27,7 @@ export function AdminRoute({ children }: AdminRouteProps) {
                     setIsAuthorized(true);
                 } else {
                     console.warn('Unauthorized admin access attempt by:', user.email);
-                    // Sign out unauthorized user attempting to access admin dashboard
-                    await auth.signOut();
+                    // Do not sign out user completely; just deny access to admin dashboard
                     setIsAuthorized(false);
                 }
             } catch (error) {

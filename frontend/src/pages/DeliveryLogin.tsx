@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Truck, Lock, ArrowRight, Loader2, Mail, User } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
+import { signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../lib/firebase';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 
@@ -14,6 +14,16 @@ export function DeliveryLogin() {
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
+
+    // Auto-redirect if driver is already logged in (prevent accidental re-login or feeling logged out)
+    useEffect(() => {
+        const unsubscribe = onAuthStateChanged(auth, (user) => {
+            if (user) {
+                navigate('/delivery', { replace: true });
+            }
+        });
+        return () => unsubscribe();
+    }, [navigate]);
 
     const handleAuth = async (e: React.FormEvent) => {
         e.preventDefault();

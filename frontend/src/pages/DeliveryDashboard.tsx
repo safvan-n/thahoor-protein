@@ -14,67 +14,87 @@ import {
     serverTimestamp
 } from 'firebase/firestore';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Truck, MapPin, CheckCircle2, Phone, MessageSquare, LogOut, Package, ClipboardList, Navigation, User, ShieldAlert, Power, XCircle } from 'lucide-react';
+import { Truck, MapPin, CheckCircle2, Phone, MessageSquare, LogOut, Package, ClipboardList, Navigation, User, Power, XCircle } from 'lucide-react';
 
 export function DeliveryDashboard() {
     const navigate = useNavigate();
     const [orders, setOrders] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    const [authLoading, setAuthLoading] = useState(true);
     const [activeTab, setActiveTab] = useState<'assigned' | 'history' | 'profile'>('assigned');
     const [driverInfo, setDriverInfo] = useState<{ email: string; name: string } | null>(null);
-    const [isUnauthorized, setIsUnauthorized] = useState(false);
     const [isOnline, setIsOnline] = useState(true);
 
     useEffect(() => {
+        let ordersUnsubscribe: (() => void) | null = null;
+
         const authUnsubscribe = onAuthStateChanged(auth, async (user) => {
             if (user) {
                 const dEmail = user.email || '';
                 const dName = user.displayName || 'Fleet Pilot';
 
-                // Check if user is a registered driver
-                const { getDoc } = await import('firebase/firestore');
-                const driverDoc = await getDoc(doc(db, 'drivers', dEmail.toLowerCase()));
-                
-                if (!driverDoc.exists()) {
-                    setIsUnauthorized(true);
+                try {
+                    // Check if user is a registered driver, or auto-register them
+                    const { getDoc } = await import('firebase/firestore');
+                    const driverDoc = await getDoc(doc(db, 'drivers', dEmail.toLowerCase()));
+                    
+                    if (!driverDoc.exists()) {
+                        // Auto-register driver record so they are never locked out
+                        await setDoc(doc(db, 'drivers', dEmail.toLowerCase()), {
+                            name: dName,
+                            email: dEmail.toLowerCase(),
+                            role: 'driver',
+                            status: 'online',
+                            lastActive: serverTimestamp()
+                        }, { merge: true });
+                    }
+
+                    const data = driverDoc.exists() ? driverDoc.data() : { status: 'online' };
+                    setIsOnline(data?.status === 'online');
+                    setDriverInfo({ email: dEmail, name: dName });
+
+                    // Presence sync
+                    const driverRef = doc(db, 'drivers', dEmail.toLowerCase());
+                    setDoc(driverRef, {
+                        name: dName,
+                        email: dEmail.toLowerCase(),
+                        lastActive: serverTimestamp()
+                    }, { merge: true }).catch((e) => console.warn('Presence update error:', e));
+
+                    // Orders listener
+                    const q = query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(100));
+                    ordersUnsubscribe = onSnapshot(q, (snapshot) => {
+                        const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as any[];
+                        const filtered = list.filter(o => 
+                            o.assignedTo === dEmail.toLowerCase() || 
+                            (dEmail === 'default-driver' && o.assignedTo === 'default-driver')
+                        );
+                        setOrders(filtered);
+                        setLoading(false);
+                        setAuthLoading(false);
+                    }, (err) => {
+                        console.error('Orders failed:', err);
+                        setLoading(false);
+                        setAuthLoading(false);
+                    });
+                } catch (err) {
+                    console.error('Driver initialization error:', err);
+                    setDriverInfo({ email: dEmail, name: dName });
                     setLoading(false);
-                    return;
+                    setAuthLoading(false);
                 }
-
-                const data = driverDoc.data();
-                setIsOnline(data?.status === 'online');
-                setDriverInfo({ email: dEmail, name: dName });
-
-                // Presence sync
-                const driverRef = doc(db, 'drivers', dEmail.toLowerCase());
-                setDoc(driverRef, {
-                    name: dName,
-                    email: dEmail.toLowerCase(),
-                    lastActive: serverTimestamp()
-                }, { merge: true });
-
-                // Orders listener
-                const q = query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(100));
-                const ordersUnsubscribe = onSnapshot(q, (snapshot) => {
-                    const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as any[];
-                    const filtered = list.filter(o => 
-                        o.assignedTo === dEmail.toLowerCase() || 
-                        (dEmail === 'default-driver' && o.assignedTo === 'default-driver')
-                    );
-                    setOrders(filtered);
-                    setLoading(false);
-                }, (err) => {
-                    console.error('Orders failed:', err);
-                    setLoading(false);
-                });
-
-                return () => ordersUnsubscribe();
             } else {
-                navigate('/delivery/login');
+                setAuthLoading(false);
+                navigate('/delivery/login', { replace: true });
             }
         });
 
-        return () => authUnsubscribe();
+        return () => {
+            authUnsubscribe();
+            if (ordersUnsubscribe) {
+                ordersUnsubscribe();
+            }
+        };
     }, [navigate]);
 
     const togglePresence = async () => {
@@ -119,11 +139,27 @@ export function DeliveryDashboard() {
     };
 
     const handleLogout = async () => {
-        if (driverInfo?.email) {
-            await setDoc(doc(db, 'drivers', driverInfo.email.toLowerCase()), { status: 'offline' }, { merge: true });
+        const confirmLogout = window.confirm("Are you sure you want to log out from Fleet?");
+        if (!confirmLogout) return;
+
+        try {
+            if (driverInfo?.email) {
+                await setDoc(doc(db, 'drivers', driverInfo.email.toLowerCase()), { 
+                    status: 'offline',
+                    lastActive: serverTimestamp()
+                }, { merge: true });
+            }
+        } catch (err) {
+            console.warn("Status update before logout failed:", err);
         }
-        await auth.signOut();
-        navigate('/delivery/login');
+
+        try {
+            await auth.signOut();
+        } catch (err) {
+            console.error("Sign out error:", err);
+        }
+
+        navigate('/delivery/login', { replace: true });
     };
 
     const handleNavigate = (order: any) => {
@@ -140,17 +176,11 @@ export function DeliveryDashboard() {
         window.open(`https://wa.me/91${phone}?text=${encodeURIComponent(text)}`, '_blank');
     };
 
-    if (isUnauthorized) {
+    if (authLoading) {
         return (
-            <div className="min-h-screen bg-gray-50 flex items-center justify-center p-6 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')]">
-                <div className="bg-white p-10 rounded-[40px] shadow-2xl text-center max-w-sm border border-gray-100">
-                    <div className="w-20 h-20 bg-red-50 text-red-500 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-xl shadow-red-500/10">
-                        <ShieldAlert size={40} strokeWidth={2.5} />
-                    </div>
-                    <h2 className="text-2xl font-black text-gray-900 mb-4 tracking-tight">ACCESS DENIED</h2>
-                    <p className="text-sm text-gray-400 font-bold mb-8 leading-relaxed uppercase tracking-wider">Your account is not registered in the official fleet directory.</p>
-                    <button onClick={handleLogout} className="w-full bg-primary text-white py-4 rounded-3xl font-black text-xs uppercase tracking-widest shadow-xl shadow-primary/20">Return to Portal</button>
-                </div>
+            <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-6">
+                <div className="w-12 h-12 border-4 border-primary/20 border-t-primary rounded-full animate-spin mb-4"></div>
+                <p className="text-xs font-black text-gray-500 uppercase tracking-widest">Loading Fleet Portal...</p>
             </div>
         );
     }
@@ -160,22 +190,47 @@ export function DeliveryDashboard() {
     return (
         <div className="min-h-screen bg-gray-50 flex flex-col max-w-md mx-auto relative overflow-x-hidden font-sans pb-24">
             {/* Header */}
-            <header className="bg-white/80 backdrop-blur-xl px-6 py-6 sticky top-0 z-40 border-b border-gray-100 flex justify-between items-center">
-                <div className="flex items-center gap-4">
-                    <div className="bg-primary/10 w-12 h-12 rounded-2xl flex items-center justify-center text-primary shadow-lg shadow-primary/5">
-                        <Truck size={28} strokeWidth={2.5} />
+            <header className="bg-white/80 backdrop-blur-xl px-5 py-4 sticky top-0 z-40 border-b border-gray-100 flex justify-between items-center shadow-sm">
+                <div className="flex items-center gap-3">
+                    <div className="bg-primary/10 w-11 h-11 rounded-2xl flex items-center justify-center text-primary shadow-lg shadow-primary/5">
+                        <Truck size={24} strokeWidth={2.5} />
                     </div>
                     <div>
-                        <h1 className="text-lg font-black text-gray-900 tracking-tight leading-none uppercase">Thahoor <span className="text-primary tracking-normal font-medium">Fleet</span></h1>
-                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mt-1.5 flex items-center gap-1.5">
+                        <h1 className="text-base font-black text-gray-900 tracking-tight leading-none uppercase">
+                            Thahoor <span className="text-primary tracking-normal font-medium">Fleet</span>
+                        </h1>
+                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mt-1 flex items-center gap-1.5">
                             <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-green-500 animate-pulse' : 'bg-gray-300'}`}></span>
-                            {driverInfo?.name || 'Driver'} {isOnline ? 'Online' : 'Offline'}
+                            {driverInfo?.name || 'Driver'} • <span className={isOnline ? 'text-green-600' : 'text-gray-400'}>{isOnline ? 'Online' : 'Offline'}</span>
                         </p>
                     </div>
                 </div>
-                <button onClick={() => setActiveTab('profile')} className="w-12 h-12 rounded-2xl bg-gray-50 border border-gray-100 flex items-center justify-center text-gray-400 hover:text-primary transition-all">
-                    <User size={24} />
-                </button>
+
+                {/* Header Action Buttons: Profile & Direct Logout */}
+                <div className="flex items-center gap-2">
+                    <button 
+                        onClick={() => setActiveTab('profile')} 
+                        className={`w-10 h-10 rounded-2xl flex items-center justify-center transition-all ${
+                            activeTab === 'profile' 
+                                ? 'bg-primary text-white shadow-md shadow-primary/20 scale-105' 
+                                : 'bg-gray-50 border border-gray-100 text-gray-400 hover:text-primary hover:bg-gray-100'
+                        }`}
+                        title="Driver Profile & Settings"
+                        aria-label="Profile"
+                    >
+                        <User size={20} />
+                    </button>
+                    
+                    <button 
+                        onClick={handleLogout} 
+                        className="h-10 px-3 rounded-2xl bg-red-50 hover:bg-red-500 text-red-600 hover:text-white border border-red-100 flex items-center gap-1.5 font-black text-[10px] uppercase tracking-wider transition-all shadow-sm active:scale-95 group"
+                        title="Log Out Partner"
+                        aria-label="Logout"
+                    >
+                        <LogOut size={16} className="group-hover:-translate-x-0.5 transition-transform" />
+                        <span>Logout</span>
+                    </button>
+                </div>
             </header>
 
             {/* List View */}

@@ -1,7 +1,7 @@
 import { initializeApp } from "firebase/app";
 import { getAnalytics, isSupported } from "firebase/analytics";
 import { getFirestore } from "firebase/firestore";
-import { getAuth } from "firebase/auth";
+import { getAuth, setPersistence, browserLocalPersistence } from "firebase/auth";
 import { getStorage } from "firebase/storage";
 
 // Your web app's Firebase configuration
@@ -24,6 +24,14 @@ const analytics = typeof window !== 'undefined'
   : Promise.resolve(null);
 const db = getFirestore(app);
 const auth = getAuth(app);
+
+// Keep user logged in across browser closes, mobile reloads, and tab switches
+if (typeof window !== 'undefined') {
+  setPersistence(auth, browserLocalPersistence).catch((err) => {
+    console.warn("Auth persistence error:", err);
+  });
+}
+
 const storage = getStorage(app);
 
 export { app, db, auth, storage, analytics };
