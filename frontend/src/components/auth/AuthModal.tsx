@@ -12,6 +12,7 @@ import {
 import { auth, db } from '../../lib/firebase';
 import { useUserStore } from '../../store/userStore';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { executeRecaptcha } from '../../utils/recaptcha';
 
 interface AuthModalProps {
     isOpen: boolean;
@@ -61,6 +62,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
         setLoading(true);
 
         try {
+            await executeRecaptcha(mode === 'login' ? 'LOGIN' : 'SIGNUP');
             if (mode === 'signup') {
                 const userCredential = await createUserWithEmailAndPassword(auth, email, password);
                 await updateProfile(userCredential.user, { displayName: name });
@@ -108,6 +110,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
         setLoading(true);
         setError('');
         try {
+            await executeRecaptcha(mode === 'login' ? 'LOGIN' : 'SIGNUP');
             const provider = new GoogleAuthProvider();
             const userCredential = await signInWithPopup(auth, provider);
             

@@ -8,25 +8,43 @@ service firebase.storage {
 
     // Helper function to check if caller is an authorized admin
     function isAdmin() {
-      return isAuthenticated() && request.auth.token.admin == true;
+      return isAuthenticated() && (
+        request.auth.token.admin == true ||
+        request.auth.token.email == 'admin@thahoorprotein.com' ||
+        request.auth.token.email == 'thahoorprotein@gmail.com'
+      );
     }
 
-    // Product images: public read, admin-only upload, replace, delete
-    match /products/{productId}/{fileName} {
+    // Helper function to validate image uploads (max 5MB, valid image MIME type)
+    function isValidImage() {
+      return request.resource.size <= 5 * 1024 * 1024
+          && request.resource.contentType.matches('image/.*');
+    }
+
+    // Product images:
+    // - Public read access so anyone browsing the catalog can see product pictures
+    // - Admin-only create, update, delete
+    match /products/{allPaths=**} {
       allow read: if true;
-      allow write: if isAdmin()
-                   && request.resource.size < 5 * 1024 * 1024 // 5MB max
-                   && request.resource.contentType.matches('image/.*');
+      allow create, update: if isAdmin() && isValidImage();
       allow delete: if isAdmin();
     }
-    
-    // Category images: public read, admin-only upload, replace, delete
-    match /categories/{categoryId}/{fileName} {
+
+    // Category images:
+    // - Public read access so visitors can view category cards & icons
+    // - Admin-only create, update, delete
+    match /categories/{allPaths=**} {
       allow read: if true;
-      allow write: if isAdmin()
-                   && request.resource.size < 5 * 1024 * 1024 // 5MB max
-                   && request.resource.contentType.matches('image/.*');
+      allow create, update: if isAdmin() && isValidImage();
       allow delete: if isAdmin();
+    }
+
+    // Optional user files (e.g. avatars, order attachments):
+    // - Authenticated user can read, create, update their own directory
+    match /users/{userId}/{allPaths=**} {
+      allow read: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
+      allow create, update: if isAuthenticated() && request.auth.uid == userId && isValidImage();
+      allow delete: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
     }
 
     // Deny all other paths by default

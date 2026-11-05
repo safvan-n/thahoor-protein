@@ -4,6 +4,7 @@ import { Lock, Shield, Loader2, Mail } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '../../lib/firebase';
+import { executeRecaptcha } from '../../utils/recaptcha';
 
 export function AdminLogin() {
     const [userId, setUserId] = useState('');
@@ -18,6 +19,9 @@ export function AdminLogin() {
         setLoading(true);
 
         try {
+            // Trigger Google reCAPTCHA Enterprise verification on user interaction
+            await executeRecaptcha('LOGIN');
+
             let loginEmail = userId.trim();
             if (loginEmail.toLowerCase() === 'thahoorprotein') {
                 loginEmail = 'admin@thahoorprotein.com';
