@@ -1,5 +1,6 @@
 import { useUserStore } from '../store/userStore';
 import { auth } from '../lib/firebase';
+import { getApiBaseUrl } from '../lib/api';
 import { Package, Truck, CheckCircle, Clock, User, LogOut, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useEffect } from 'react';
@@ -35,7 +36,7 @@ export function Profile() {
             if (!currentUser) return;
             const token = await currentUser.getIdToken();
 
-            const response = await fetch(`${import.meta.env.VITE_API_URL}/api/orders/${orderId}?role=user`, {
+            const response = await fetch(`${getApiBaseUrl()}/api/orders/${orderId}?role=user`, {
                 method: 'DELETE',
                 headers: {
                     'Authorization': `Bearer ${token}`
@@ -187,7 +188,27 @@ export function Profile() {
                                                     <span className="text-[9px] font-bold text-gray-400 uppercase tracking-[0.4em] mb-2 block">Premium Value</span>
                                                     <p className="text-4xl font-serif font-black text-gray-900 leading-none tracking-tighter">₹{(order.totalAmount || (order as any).total || 0).toFixed(0)}</p>
                                                     {order.paymentMethod && (
-                                                        <span className="text-[8px] font-black uppercase tracking-[0.3em] text-gray-300 mt-4 block">{order.paymentMethod} Payment</span>
+                                                        <div className="mt-4 space-y-1">
+                                                            <span className="text-[8px] font-black uppercase tracking-[0.3em] text-gray-400 block">
+                                                                {order.paymentMethod === 'PHONEPE' ? 'PhonePe Online Payment' : `${order.paymentMethod} Payment`}
+                                                            </span>
+                                                            {order.paymentMethod === 'PHONEPE' && order.paymentStatus && (
+                                                                <span className={`inline-block text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                                                                    order.paymentStatus === 'PAID'
+                                                                        ? 'bg-emerald-50 text-emerald-700'
+                                                                        : order.paymentStatus === 'PENDING'
+                                                                        ? 'bg-amber-50 text-amber-700'
+                                                                        : 'bg-red-50 text-red-700'
+                                                                }`}>
+                                                                    {order.paymentStatus}
+                                                                </span>
+                                                            )}
+                                                            {order.merchantTransactionId && (
+                                                                <span className="block text-[9px] font-mono text-gray-400">
+                                                                    Ref: {order.merchantTransactionId}
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                     )}
                                                 </div>
                                             </div>

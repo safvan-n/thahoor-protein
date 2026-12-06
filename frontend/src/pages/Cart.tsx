@@ -4,8 +4,9 @@ import { Link } from 'react-router-dom';
 import { useUserStore } from '../store/userStore';
 import { AuthModal } from '../components/auth/AuthModal';
 import { CheckoutModal } from '../components/checkout/CheckoutModal';
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { getApiBaseUrl, getAuthHeaders } from '../lib/api';
 
 export function Cart() {
     const { items, removeFromCart, updateQty, total, clearCart } = useCartStore();
@@ -14,11 +15,23 @@ export function Cart() {
     const { isAuthenticated, addOrder, user } = useUserStore();
     const [showAuthModal, setShowAuthModal] = useState(false);
     const [showCheckout, setShowCheckout] = useState(false);
+    const [submittingCheckout, setSubmittingCheckout] = useState(false);
+    const [checkoutError, setCheckoutError] = useState('');
+    const idempotencyKeyRef = useRef<string>('');
+
+    const createIdempotencyKey = () => {
+        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+            return crypto.randomUUID();
+        }
+        return `ck_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    };
 
     const handleCheckout = () => {
+        setCheckoutError('');
         if (!isAuthenticated) {
             setShowAuthModal(true);
         } else {
+            idempotencyKeyRef.current = createIdempotencyKey();
             setShowCheckout(true);
         }
     };
@@ -28,11 +41,47 @@ export function Cart() {
         phone: string; 
         address: any; 
         location: any; 
-        paymentMethod: 'COD'; 
+        paymentMethod: 'COD' | 'PHONEPE'; 
         paymentProof?: string;
         deliveryFee?: number;
         finalTotal?: number;
     }) => {
+        setCheckoutError('');
+        setSubmittingCheckout(true);
+
+        if (details.paymentMethod === 'PHONEPE') {
+            try {
+                const headers = await getAuthHeaders();
+                const response = await fetch(`${getApiBaseUrl()}/api/payments/phonepe/create`, {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({
+                        idempotencyKey: idempotencyKeyRef.current || createIdempotencyKey(),
+                        items: items.map((i) => ({ id: i.id, qtyKg: i.qtyKg })),
+                        customer: {
+                            name: details.name || user?.name || 'Customer',
+                            phone: details.phone,
+                            address: details.address,
+                            location: details.location || null,
+                        },
+                    }),
+                });
+
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok || !data.redirectUrl) {
+                    throw new Error(data.message || 'Unable to start PhonePe payment. Please try again.');
+                }
+
+                window.location.href = data.redirectUrl;
+                return;
+            } catch (error: any) {
+                console.error('PhonePe initiation failed:', error);
+                setCheckoutError(error?.message || 'Failed to initiate PhonePe payment.');
+                setSubmittingCheckout(false);
+                return;
+            }
+        }
+
         const deliveryFee = details.deliveryFee || 0;
         const grandTotal = details.finalTotal ?? (totalPrice + deliveryFee);
 
@@ -80,7 +129,9 @@ export function Cart() {
 
         } catch (error) {
             console.error("Order failed:", error);
-            alert("Failed to place order. Please try again or contact support.");
+            setCheckoutError("Failed to place order. Please try again or contact support.");
+        } finally {
+            setSubmittingCheckout(false);
         }
     };
 
@@ -118,9 +169,16 @@ export function Cart() {
             <AuthModal isOpen={showAuthModal} onClose={() => setShowAuthModal(false)} />
             <CheckoutModal
                 isOpen={showCheckout}
-                onClose={() => setShowCheckout(false)}
+                onClose={() => {
+                    if (!submittingCheckout) {
+                        setShowCheckout(false);
+                        setCheckoutError('');
+                    }
+                }}
                 onSubmit={handleConfirmOrder}
                 totalAmount={totalPrice}
+                submitting={submittingCheckout}
+                errorMessage={checkoutError}
             />
 
             <div className="container mx-auto px-3.5 sm:px-6 max-w-6xl w-full">
@@ -253,8 +311,8 @@ export function Cart() {
                                     <span className="text-emerald-600 font-bold">45-min Priority Express</span>
                                 </div>
                                 <div className="flex justify-between items-center">
-                                    <span className="text-gray-500">Payment Option</span>
-                                    <span className="font-bold text-gray-900">Cash on Delivery (COD)</span>
+                                    <span className="text-gray-500">Payment Options</span>
+                                    <span className="font-bold text-gray-900">PhonePe / COD</span>
                                 </div>
                                 
                                 <div className="h-[1px] bg-gray-100 my-4"></div>

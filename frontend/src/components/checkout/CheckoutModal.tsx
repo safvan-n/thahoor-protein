@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { X, MapPin, CheckCircle2, Banknote, ShoppingBag, AlertCircle } from 'lucide-react';
+import { X, MapPin, CheckCircle2, Banknote, ShoppingBag, AlertCircle, Smartphone, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDeliveryZoneStore } from '../../store/deliveryZoneStore';
 
@@ -11,15 +11,17 @@ interface CheckoutModalProps {
         phone: string; 
         address: any; 
         location: any; 
-        paymentMethod: 'COD'; 
+        paymentMethod: 'COD' | 'PHONEPE'; 
         paymentProof?: string;
         deliveryFee?: number;
         finalTotal?: number;
-    }) => void;
+    }) => Promise<void> | void;
     totalAmount: number;
+    submitting?: boolean;
+    errorMessage?: string;
 }
 
-export function CheckoutModal({ isOpen, onClose, onSubmit, totalAmount }: CheckoutModalProps) {
+export function CheckoutModal({ isOpen, onClose, onSubmit, totalAmount, submitting = false, errorMessage = '' }: CheckoutModalProps) {
     const [step, setStep] = useState<1 | 2 | 3>(1);
     
     const { zones, fetchZones, checkDeliveryAvailability } = useDeliveryZoneStore();
@@ -40,7 +42,7 @@ export function CheckoutModal({ isOpen, onClose, onSubmit, totalAmount }: Checko
     });
     const [location, setLocation] = useState<{ lat: number; lng: number } | null>(null);
     const [loadingLocation, setLoadingLocation] = useState(false);
-    const [paymentMethod] = useState<'COD'>('COD');
+    const [paymentMethod, setPaymentMethod] = useState<'COD' | 'PHONEPE'>('COD');
     const [paymentProof] = useState<string>('');
 
     const activeZones = zones.filter((z) => z.isActive);
@@ -399,11 +401,50 @@ export function CheckoutModal({ isOpen, onClose, onSubmit, totalAmount }: Checko
                                         </div>
 
                                         <div className="grid grid-cols-1 gap-3">
-                                            <div 
-                                                className="relative flex flex-col p-4 border-2 border-primary bg-primary/5 rounded-2xl shadow-sm shadow-primary/10"
+                                            <button
+                                                type="button"
+                                                onClick={() => setPaymentMethod('PHONEPE')}
+                                                className={`relative flex flex-col text-left p-4 border-2 rounded-2xl transition-all ${
+                                                    paymentMethod === 'PHONEPE'
+                                                        ? 'border-primary bg-primary/5 shadow-sm shadow-primary/10'
+                                                        : 'border-gray-200 bg-white hover:border-gray-300'
+                                                }`}
+                                            >
+                                                <div className="flex items-center justify-between w-full mb-1">
+                                                    <div className="flex items-center gap-3">
+                                                        <div className={`p-2 rounded-full ${
+                                                            paymentMethod === 'PHONEPE'
+                                                                ? 'bg-primary/20 text-primary'
+                                                                : 'bg-gray-100 text-gray-500'
+                                                        }`}>
+                                                            <Smartphone size={18} />
+                                                        </div>
+                                                        <span className="font-bold text-gray-900">PhonePe</span>
+                                                    </div>
+                                                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-purple-100 text-purple-700">
+                                                        UPI / Cards / NetBanking
+                                                    </span>
+                                                </div>
+                                                <span className="text-xs text-gray-500 ml-11">
+                                                    Pay ₹{finalTotal.toFixed(0)} securely via PhonePe Standard Checkout
+                                                </span>
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => setPaymentMethod('COD')}
+                                                className={`relative flex flex-col text-left p-4 border-2 rounded-2xl transition-all ${
+                                                    paymentMethod === 'COD'
+                                                        ? 'border-primary bg-primary/5 shadow-sm shadow-primary/10'
+                                                        : 'border-gray-200 bg-white hover:border-gray-300'
+                                                }`}
                                             >
                                                 <div className="flex items-center gap-3 mb-1">
-                                                    <div className="p-2 rounded-full bg-primary/20 text-primary">
+                                                    <div className={`p-2 rounded-full ${
+                                                        paymentMethod === 'COD'
+                                                            ? 'bg-primary/20 text-primary'
+                                                            : 'bg-gray-100 text-gray-500'
+                                                    }`}>
                                                         <Banknote size={18} />
                                                     </div>
                                                     <span className="font-bold text-gray-900">Cash on Delivery</span>
@@ -411,8 +452,15 @@ export function CheckoutModal({ isOpen, onClose, onSubmit, totalAmount }: Checko
                                                 <span className="text-xs text-gray-500 ml-11">
                                                     Pay ₹{finalTotal.toFixed(0)} via cash or UPI at your doorstep
                                                 </span>
-                                            </div>
+                                            </button>
                                         </div>
+
+                                        {errorMessage && (
+                                            <div className="bg-red-50 border border-red-200 p-3 rounded-xl flex items-start gap-2.5 text-red-700 text-xs">
+                                                <AlertCircle size={16} className="shrink-0 mt-0.5" />
+                                                <span>{errorMessage}</span>
+                                            </div>
+                                        )}
                                     </div>
                                 )}
                             </motion.div>
@@ -441,7 +489,8 @@ export function CheckoutModal({ isOpen, onClose, onSubmit, totalAmount }: Checko
                             {step > 1 && (
                                 <button
                                     onClick={handleBack}
-                                    className="px-5 py-3.5 rounded-xl font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 transition-colors"
+                                    disabled={submitting}
+                                    className="px-5 py-3.5 rounded-xl font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 disabled:opacity-50 transition-colors"
                                 >
                                     Back
                                 </button>
@@ -458,10 +507,17 @@ export function CheckoutModal({ isOpen, onClose, onSubmit, totalAmount }: Checko
                             ) : (
                                 <button
                                     onClick={handleSubmit}
-                                    disabled={!isStep3Valid}
+                                    disabled={!isStep3Valid || submitting}
                                     className="flex-1 py-3.5 bg-green-600 text-white rounded-xl font-bold hover:bg-green-700 disabled:bg-gray-300 disabled:text-gray-500 transition-all shadow-lg shadow-green-600/20 flex items-center justify-center gap-2"
                                 >
-                                    Complete Order
+                                    {submitting ? (
+                                        <>
+                                            <Loader2 size={18} className="animate-spin" />
+                                            <span>{paymentMethod === 'PHONEPE' ? 'Redirecting to PhonePe...' : 'Placing Order...'}</span>
+                                        </>
+                                    ) : (
+                                        <span>{paymentMethod === 'PHONEPE' ? 'Pay Now' : 'Complete Order'}</span>
+                                    )}
                                 </button>
                             )}
                         </div>

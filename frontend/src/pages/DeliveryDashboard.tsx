@@ -280,7 +280,13 @@ export function DeliveryDashboard() {
                                     
                                     <div className="space-y-1 mb-8">
                                         <h3 className="text-2xl font-black text-gray-900 tracking-tight">#{order.orderId || order.id.slice(-6)}</h3>
-                                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{order.paymentMethod === 'COD' ? '💰 Collect Cash' : '✅ Paid Online'}</p>
+                                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                                            {order.paymentMethod === 'COD'
+                                                ? '💰 Collect Cash'
+                                                : order.paymentStatus === 'PAID'
+                                                ? '✅ Paid Online (PhonePe)'
+                                                : '⏳ Payment Pending'}
+                                        </p>
                                     </div>
 
                                     <div className="space-y-6">

@@ -14,6 +14,7 @@ import { Profile } from './pages/Profile';
 import { Contact } from './pages/Contact';
 import { DeliveryDashboard } from './pages/DeliveryDashboard';
 import { DeliveryLogin } from './pages/DeliveryLogin';
+import { PhonePeStatus } from './pages/PhonePeStatus';
 
 function App() {
   const initializeAuth = useUserStore(state => state.initializeAuth);
@@ -44,6 +45,7 @@ function App() {
       <Route path="/shop" element={<Layout><Shop /></Layout>} />
       <Route path="/recipes" element={<Layout><Recipes /></Layout>} />
       <Route path="/cart" element={<Layout><Cart /></Layout>} />
+      <Route path="/payment/phonepe/status" element={<Layout><PhonePeStatus /></Layout>} />
       <Route path="/profile" element={<Layout><Profile /></Layout>} />
       <Route path="/contact" element={<Layout><Contact /></Layout>} />
     </Routes>

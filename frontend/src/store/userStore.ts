@@ -34,11 +34,18 @@ export interface Order {
             landmark?: string;
         }
     };
-    status: 'Placed' | 'Confirmed' | 'On the Way' | 'Delivered' | 'Cancelled';
+    status: 'Pending Payment' | 'Placed' | 'Confirmed' | 'On the Way' | 'Delivered' | 'Cancelled';
     totalAmount: number;
     items: { name: string; qty: number; price: number }[];
     deliveryBoy?: { name: string; phone: string };
-    paymentMethod: 'COD';
+    paymentMethod: 'COD' | 'PHONEPE';
+    paymentStatus?: 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED';
+    merchantTransactionId?: string;
+    phonepeOrderId?: string;
+    phonepeTransactionId?: string;
+    paymentMode?: string;
+    paidAt?: string;
+    refundStatus?: 'NONE' | 'PENDING' | 'COMPLETED' | 'FAILED';
     paymentProof?: string;
 }
 

@@ -3,6 +3,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { Server } from 'socket.io';
 import http from 'http';
+import { setSocketServer } from './lib/socket';
 
 dotenv.config();
 
@@ -17,6 +18,7 @@ export const io = new Server(server, {
         methods: ["GET", "POST", "PATCH"]
     }
 });
+setSocketServer(io);
 
 io.on('connection', (socket) => {
     console.log('User connected:', socket.id);
@@ -28,6 +30,7 @@ io.on('connection', (socket) => {
 import productRoutes from './routes/productRoutes';
 import orderRoutes from './routes/orderRoutes';
 import categoryRoutes from './routes/categoryRoutes';
+import paymentRoutes from './routes/paymentRoutes';
 
 app.use(cors());
 app.use(express.json());
@@ -35,6 +38,7 @@ app.use(express.json());
 app.use('/api/products', productRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/categories', categoryRoutes);
+app.use('/api/payments', paymentRoutes);
 
 // Note: Database is now handled by Firestore Admin SDK
 

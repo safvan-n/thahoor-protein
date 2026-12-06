@@ -21,6 +21,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { type Cut, type Category, type DeliveryZone } from '../../types';
 import { db, auth } from '../../lib/firebase';
+import { getApiBaseUrl } from '../../lib/api';
 import { uploadImageToStorage } from '../../utils/uploadImage';
 import { 
     collection, 
@@ -601,7 +602,7 @@ export function AdminDashboard() {
                                     onClick={async () => {
                                         try {
                                             const token = await auth.currentUser?.getIdToken();
-                                            const res = await fetch(`${import.meta.env.VITE_API_URL}/api/orders/admin`, {
+                                            const res = await fetch(`${getApiBaseUrl()}/api/orders/admin`, {
                                                 headers: token ? { 'Authorization': `Bearer ${token}` } : {}
                                             });
                                             if (res.ok) {
@@ -926,6 +927,7 @@ export function AdminDashboard() {
                                             onChange={(e) => handleUpdateStatus(order._id, e.target.value)}
                                             className="px-3 py-1 rounded-full text-sm font-bold border border-gray-200 bg-gray-50 outline-none"
                                         >
+                                            <option value="Pending Payment">Pending Payment</option>
                                             <option value="Placed">Placed</option>
                                             <option value="Confirmed">Confirmed</option>
                                             <option value="On the Way">On the Way</option>
@@ -945,8 +947,31 @@ export function AdminDashboard() {
                                         </ul>
 
                                         {/* Payment Info */}
-                                         <div className="mt-3">
-                                            <p className="text-sm font-bold text-gray-700">Payment: <span className="font-normal">{order.paymentMethod}</span></p>
+                                         <div className="mt-3 space-y-1">
+                                            <p className="text-sm font-bold text-gray-700">
+                                                Payment: <span className="font-normal">{order.paymentMethod}</span>
+                                                {order.paymentMethod === 'PHONEPE' && order.paymentStatus && (
+                                                    <span className={`ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                                        order.paymentStatus === 'PAID'
+                                                            ? 'bg-emerald-100 text-emerald-700'
+                                                            : order.paymentStatus === 'PENDING'
+                                                            ? 'bg-amber-100 text-amber-700'
+                                                            : 'bg-red-100 text-red-700'
+                                                    }`}>
+                                                        {order.paymentStatus}
+                                                    </span>
+                                                )}
+                                            </p>
+                                            {order.merchantTransactionId && (
+                                                <p className="text-[11px] font-mono text-gray-500">
+                                                    Txn Ref: {order.merchantTransactionId}
+                                                </p>
+                                            )}
+                                            {order.phonepeTransactionId && (
+                                                <p className="text-[11px] font-mono text-gray-500">
+                                                    PhonePe ID: {order.phonepeTransactionId}
+                                                </p>
+                                            )}
                                             {order.paymentMethod === 'Online' && order.paymentProof && (
                                                 <a
                                                     href={order.paymentProof}
