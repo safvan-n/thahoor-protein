@@ -24,10 +24,10 @@ export function AdminLogin() {
 
             let loginEmail = userId.trim();
             if (loginEmail.toLowerCase() === 'thahoorprotein') {
-                loginEmail = 'admin@thahoorprotein.com';
+                loginEmail = 'thahoorprotein@gmail.com';
             }
             const userCredential = await signInWithEmailAndPassword(auth, loginEmail, password);
-            
+
             // Force token refresh to fetch the latest custom claims
             const idTokenResult = await userCredential.user.getIdTokenResult(true);
 
@@ -90,7 +90,7 @@ export function AdminLogin() {
                                 value={userId}
                                 onChange={(e) => setUserId(e.target.value)}
                                 className="w-full pl-10 pr-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all text-sm"
-                                placeholder="thahoorprotein or admin@thahoorprotein.com"
+                                placeholder="thahoorprotein or thahoorprotein@gmail.com"
                                 disabled={loading}
                             />
                             <Mail className="absolute left-3 top-3.5 text-gray-400" size={18} />
